@@ -1,0 +1,21 @@
+# NVIDIA's CUDA toolkit packages on PyPI, for tools/get-toolkit.sh. Versions Jacket's own builds use.
+nvidia-cuda-nvcc==13.5.79.post1
+nvidia-cuda-crt==13.5.79
+nvidia-cuda-runtime==13.5.76
+nvidia-cuda-cccl==13.3.5.0.6
+nvidia-cuda-nvrtc==13.5.79
+nvidia-cuda-profiler-api==13.5.76
+nvidia-nvvm==13.5.79
+nvidia-nvjitlink==13.5.79
+nvidia-nvml-dev==13.5.79
+nvidia-nvtx==13.5.76
+# --all
+nvidia-cublas==13.11.0.59
+nvidia-cufft==12.5.0.65
+nvidia-curand==10.4.5.76
+nvidia-cusolver==12.4.2.4
+nvidia-cusparse==12.9.8.2
+nvidia-cuda-cupti==13.5.76
+nvidia-cudnn-cu13==9.26.0.51
+nvidia-cusparselt-cu13==0.8.1
+nvidia-nvjpeg==13.3.3.94
