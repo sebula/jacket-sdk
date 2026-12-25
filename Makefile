@@ -16,7 +16,7 @@ endif
 FWD = -Llib -ljacket-forward -Wl,-rpath,"/Library/Application Support/Jacket/runtime" -Wl,-rpath,$(CURDIR)/lib
 
 .PHONY: all clean
-all: $(OUT)/driver_add $(OUT)/call_cost $(OUT)/memory_reuse $(OUT)/runtime_add $(OUT)/host_callback
+all: $(OUT)/driver_add $(OUT)/call_cost $(OUT)/memory_reuse $(OUT)/runtime_add $(OUT)/host_callback $(OUT)/graphs
 
 $(OUT)/%.o: examples/%.c
 	@mkdir -p $(OUT)
@@ -49,6 +49,11 @@ $(OUT)/host_callback-fwd.o: $(OUT)/host_callback.o forward/* Makefile
 
 $(OUT)/host_callback: $(OUT)/host_callback.o $(OUT)/host_callback-fwd.o
 	"$(LLVM)/clang++" $^ -o $@ $(FWD)
+
+# a test Jacket's own release tests run too
+$(OUT)/graphs: tests/graphs/graphs.cu bin/jacket-cc
+	@mkdir -p $(OUT)
+	bin/nvcc -O2 $< -o $@
 
 clean:
 	rm -rf $(OUT) lib

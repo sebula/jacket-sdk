@@ -88,7 +88,7 @@ Triton) and [jacket-llama.cpp](https://github.com/sebula/jacket-llama.cpp), with
 - `clang/`: what clang needs on the Mac to compile against NVIDIA's headers ([more](clang/README.md)).
 - `examples/`: small programs for the driver and runtime APIs.
 - `tools/`: the toolkit download, and machine code ahead of time.
-- `tests/`: `arch_list/run.sh` for the compiler driver, `builtins/run.sh` for what clang lacks, `pinned/run.sh` for page-locked memory past the card's window, `no_card/run.sh` for what a program gets without a card, `llama.cpp.sh` builds llama.cpp unchanged.
+- `tests/`: `arch_list/run.sh` for the compiler driver, `builtins/run.sh` for what clang lacks, `pinned/run.sh` for page-locked memory past the card's window, `graphs/run.sh` for task graphs and memory pools, `no_card/run.sh` for what a program gets without a card, `llama.cpp.sh` builds llama.cpp unchanged.
 
 ## NVIDIA's software and licences
 
