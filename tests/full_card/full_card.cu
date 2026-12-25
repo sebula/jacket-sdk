@@ -44,12 +44,15 @@ int main(int argc, char **argv) {
     int ok = 0; for (int i = 0; i < 10 && !ok; i++) { usleep(300000); ok = !run(argv[0], "use"); }   // its memory comes back within a moment
     printf("filled, %s; %d of 2 refused while full; then %s\n", how ? "killed" : "ended", refused, ok ? "ok" : "WRONG"); bad += !ok;
   }
-  {
-    int in[2], out[2], st; char c; if (pipe(in) || pipe(out)) return 1;
-    pid_t f = start(argv[0], "stay", in[0], out[1]); close(in[0]); close(out[1]);
-    int got = read(out[0], &c, 1) == 1, ok = got && !run(argv[0], "use") && !run(argv[0], "use");
+  {   // a program that was refused on the full card is still there when the card is free again
+    int in[2], out[2], in2[2], out2[2], st; char c; if (pipe(in) || pipe(out) || pipe(in2) || pipe(out2)) return 1;
+    pid_t f = start(argv[0], "fill", in[0], out[1]); close(in[0]); close(out[1]); int full = read(out[0], &c, 1) == 1;
+    pid_t w = start(argv[0], "stay", in2[0], out2[1]); close(in2[0]); close(out2[1]);
+    char said[64] = ""; int n = full ? (int)read(out2[0], said, 63) : 0; said[n > 0 ? n - 1 : 0] = 0;
     close(in[1]); waitpid(f, &st, 0); close(out[0]);
-    printf("streams refused on a full card, its memory given back; another program %s\n", ok ? "ok" : "WRONG"); bad += !ok;
+    int ok = 0; for (int i = 0; i < 10 && !ok && n > 0; i++) { usleep(300000); ok = !run(argv[0], "use") && !run(argv[0], "use"); }
+    close(in2[1]); waitpid(w, &st, 0); close(out2[0]);
+    printf("started on a full card (%s) and still running; other programs %s\n", said, ok ? "ok" : "WRONG"); bad += !ok;
   }
   printf("full card: %d wrong\n", bad); return bad;
 }
