@@ -557,20 +557,29 @@ static int pin_after(const struct lxcall *in, struct lxcall *c, const char *name
     } else return 0;
     c->x[0] = 0; return 1;
 }
+/* the answer when a call can't reach NVIDIA's library: 999, "unknown" in both CUDA APIs; from a function that returns
+   text (cudaGetErrorString and its like; the driver's cuGetErrorString returns a code) a text, never 999 as an address */
+static void unreachable(struct lxcall *c, const char *n) {
+    static const char *const ends[] = { "ErrorString", "ErrorName", "StatusString", "StatusName", NULL };
+    size_t l = n ? strlen(n) : 0;
+    c->x[0] = 999;
+    if (l > 5 && !strncmp(n, "cuGet", 5)) return;
+    for (int i = 0; l && ends[i]; i++) { size_t e = strlen(ends[i]); if (l > e && !strcmp(n + l - e, ends[i])) c->x[0] = (uint64_t)"no answer from Jacket (is the GPU running?)"; }
+}
 __attribute__((visibility("default"))) void jk_fwd_call(struct lxcall *c, int idx, struct jk_table *t) {
     if (t->magic != JK_TABLE_MAGIC || t->version > JK_TABLE_VERSION) {   /* built with a newer SDK than this Jacket */
         static int said; if (!said++) fprintf(stderr, "Jacket: a library here was built with a newer Jacket SDK (table %s %u); update Jacket\n", t->magic == JK_TABLE_MAGIC ? "version" : "format", t->magic == JK_TABLE_MAGIC ? t->version : 0);
-        c->x[0] = 999; return;   /* "unknown" in both CUDA APIs */
+        unreachable(c, t->magic == JK_TABLE_MAGIC ? t->names[idx] : NULL); return;
     }
     if (!first_libs) { first_table = t; __atomic_store_n(&first_libs, t->libs, __ATOMIC_RELEASE); }
     pthread_once(&once, boot_first);
-    if (!lb) { c->x[0] = 999; return; }   /* the error code both CUDA APIs use for "unknown" */
+    if (!lb) { unreachable(c, t->names[idx]); return; }
     if (!__atomic_load_n(&t->loaded, __ATOMIC_ACQUIRE)) load(t);
     const char *const *lx_names = t->names;
     uint64_t fn = __atomic_load_n(&t->fns[idx], __ATOMIC_ACQUIRE);
     if (!fn) {
         fn = call0(lb->r.dlsym, 0 /* RTLD_DEFAULT */, (uint64_t)lx_names[idx]);
-        if (!fn) { fprintf(stderr, "Jacket: %s is not in the loaded libraries\n", lx_names[idx]); c->x[0] = 999; return; }
+        if (!fn) { fprintf(stderr, "Jacket: %s is not in the loaded libraries\n", lx_names[idx]); unreachable(c, lx_names[idx]); return; }
         fn |= (uint64_t)kind_of(lx_names[idx]);
         __atomic_store_n(&t->fns[idx], fn, __ATOMIC_RELEASE);
     }
