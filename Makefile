@@ -16,7 +16,7 @@ endif
 FWD = -Llib -ljacket-forward -Wl,-rpath,"/Library/Application Support/Jacket/runtime" -Wl,-rpath,$(CURDIR)/lib
 
 .PHONY: all clean
-all: $(OUT)/driver_add $(OUT)/call_cost $(OUT)/memory_reuse $(OUT)/runtime_add $(OUT)/host_callback $(OUT)/graphs $(OUT)/full_card
+all: $(OUT)/driver_add $(OUT)/call_cost $(OUT)/memory_reuse $(OUT)/runtime_add $(OUT)/host_callback $(OUT)/graphs $(OUT)/full_card $(OUT)/calls
 
 $(OUT)/%.o: examples/%.c
 	@mkdir -p $(OUT)
@@ -55,6 +55,9 @@ $(OUT)/full_card: tests/full_card/full_card.cu bin/jacket-cc
 	@mkdir -p $(OUT)
 	bin/nvcc -O2 $< -o $@
 $(OUT)/graphs: tests/graphs/graphs.cu bin/jacket-cc
+	@mkdir -p $(OUT)
+	bin/nvcc -O2 $< -o $@
+$(OUT)/calls: tests/calls/calls.cu bin/jacket-cc
 	@mkdir -p $(OUT)
 	bin/nvcc -O2 $< -o $@
 

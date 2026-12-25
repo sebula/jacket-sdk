@@ -199,8 +199,9 @@ static void run(struct lxslot *s, struct lxcall *c) { if (atomic_load(&gone_any)
 static void run1(struct lxslot *s, struct lxcall *c) {
     s->c = *c;
     uint32_t q = s->req + 1;
-    __atomic_store_n(&s->req, q, __ATOMIC_RELEASE);
-    os_sync_wake_by_address_any((void *)&s->req, 4, OS_SYNC_WAKE_BY_ADDRESS_SHARED);
+    int fast = lb->r.user[LXREADY_FAST] == 1 && s->fast;   /* the slot has the fast way's fields only then (lxcall.h) */
+    __atomic_store_n(&s->req, q, __ATOMIC_SEQ_CST); __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    if (!fast || __atomic_load_n(&s->server_sleeps, __ATOMIC_RELAXED)) os_sync_wake_by_address_any((void *)&s->req, 4, OS_SYNC_WAKE_BY_ADDRESS_SHARED);
     for (;;) {
         uint32_t bell = __atomic_load_n(&s->bell, __ATOMIC_ACQUIRE), r = 0; int cb = 0;
         for (int i = 0; i < 20000; i++) {
@@ -210,8 +211,13 @@ static void run1(struct lxslot *s, struct lxcall *c) {
         }
         if (r == q) break;
         if (cb) { callback(&s->cb); continue; }
+        if (fast) {   /* said before the last look: the other side wakes this thread only if it reads it */
+            __atomic_store_n(&s->caller_sleeps, 1, __ATOMIC_SEQ_CST); __atomic_thread_fence(__ATOMIC_SEQ_CST);
+            if (__atomic_load_n(&s->resp, __ATOMIC_ACQUIRE) == q) { __atomic_store_n(&s->caller_sleeps, 0, __ATOMIC_RELEASE); break; }
+        }
         if (os_sync_wait_on_address_with_timeout((void *)&s->bell, bell, 4, OS_SYNC_WAIT_ON_ADDRESS_SHARED,
                                                  OS_CLOCK_MACH_ABSOLUTE_TIME, 2000000000ull) < 0 && errno == ETIMEDOUT) lx_gone();
+        if (fast) __atomic_store_n(&s->caller_sleeps, 0, __ATOMIC_RELEASE);
     }
     *c = s->c;
 }
@@ -220,6 +226,12 @@ static uint64_t call0(uint64_t fn, uint64_t a, uint64_t b) {
     struct lxcall c = { 0 }; c.fn = fn; c.x[0] = a; c.x[1] = b;
     pthread_mutex_lock(&slot0_lk); run(&lb->s0, &c); pthread_mutex_unlock(&slot0_lk);
     return c.x[0];
+}
+
+static struct lxslot *slot_new(void) {   /* a slot for this thread's calls, with a Linux thread serving it */
+    struct lxslot *s = (struct lxslot *)call0(lb->r.new_worker, 0, 0);
+    if (s && lb->r.user[LXREADY_FAST] == 1 && !getenv("JACKET_SLOW_CALLS")) s->fast = 1;
+    return s;
 }
 
 /* lxrun asks for this program's memory around an address: a memory entry for up to 2 MB of the region there.
@@ -415,7 +427,7 @@ static uint64_t lx_call3(const char *name, uint64_t a, uint64_t b, uint64_t c3) 
     if (!drv) drv = call0(lb->r.dlopen, (uint64_t)"libcuda.so.1", 2 /* RTLD_NOW */);
     uint64_t fn = drv ? call0(lb->r.dlsym, drv, (uint64_t)name) : 0;
     if (!fn) return ~0ull;
-    if (!mine) mine = (struct lxslot *)call0(lb->r.new_worker, 0, 0);
+    if (!mine) mine = slot_new();
     struct lxcall c = { 0 }; c.fn = fn; c.x[0] = a; c.x[1] = b; c.x[2] = c3;
     run(mine, &c); return (uint32_t)c.x[0];   /* the driver API's results are 32-bit */
 }
@@ -461,7 +473,7 @@ static void pick_image(struct lxcall *c) {
 static void load(struct jk_table *t) {
     pthread_mutex_lock(&load_lk);
     if (!t->loaded) {
-        if (!mine) mine = (struct lxslot *)call0(lb->r.new_worker, 0, 0);
+        if (!mine) mine = slot_new();
         char *l = strdup(t->libs), dirs[8192], path[1600]; nv_dirs(t, dirs, sizeof dirs);
         char *sv = NULL;
         for (char *s = strtok_r(l, ":", &sv); s; s = strtok_r(NULL, ":", &sv)) {
@@ -585,7 +597,7 @@ __attribute__((visibility("default"))) void jk_fwd_call(struct lxcall *c, int id
     }
     int kind = (int)(fn & 3); fn &= ~3ull;
     uint64_t sym = c->x[0], out = c->x[1];   /* K_GETPROC: (name, void **out, ...) */
-    if (!mine) mine = (struct lxslot *)call0(lb->r.new_worker, 0, 0);
+    if (!mine) mine = slot_new();
     if (idx == t->reg) pick_image(c);
     c->fn = fn;
     static int trace = -1; if (trace < 0) trace = getenv("JACKET_TRACE") != NULL;
